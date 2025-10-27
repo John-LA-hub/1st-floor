@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>1st Floor Viewer</title>
+  <style>
+    body {
+      margin: 0;
+      overflow: hidden;
+      background: #fff;
+      font-family: Arial, sans-serif;
+    }
+    #viewer {
+      width: 100vw;
+      height: 100vh;
+    }
+    /* 💬 Floating info box */
+    #infoBox {
+      position: absolute;
+      top: 20px;
+      right: 20px;
+      background: rgba(0, 0, 0, 0.75);
+      color: #fff;
+      padding: 10px 15px;
+      border-radius: 8px;
+      font-size: 14px;
+      display: none; /* Hidden until an object is clicked */
+      min-width: 160px;
+    }
+  </style>
+</head>
+<body>
+  <div id="viewer"></div>
+  <div id="infoBox"></div>
+
+  <!-- Three.js + Loaders -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+  <script>
+    // === INITIAL SETUP ===
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(20, window.innerWidth / window.innerHeight, 0.1, 1000);
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setClearColor(0xffffff, 1); 
+    document.getElementById('viewer').appendChild(renderer.domElement);
+
+    // === LIGHTING ===
+    const ambientLight = new THREE.AmbientLight(0x404040, 0.6);
+    scene.add(ambientLight);
+    const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
+    directionalLight.position.set(50, 100, 1);
+    scene.add(directionalLight);
+
+    // === LOAD GLB MODEL ===
+    const loader = new THREE.GLTFLoader();
+    let model;
+
+    loader.load(
+      'Untitled1.glb', // Replace with your own .glb path
+      function (gltf) {
+        model = gltf.scene;
+        scene.add(model);
+
+        // ✅ Assign IDs to all meshes
+        let idCounter = 0;
+        model.traverse((child) => {
+          if (child.isMesh) {
+            child.name = `Cube_${idCounter}`;
+            child.userData.id = idCounter;
+            idCounter++;
+          }
+        });
+        console.log("✅ Assigned IDs to", idCounter, "objects");
+
+        // Center model
+        const box = new THREE.Box3().setFromObject(model);
+        const center = box.getCenter(new THREE.Vector3());
+        model.position.sub(center);
+        const size = box.getSize(new THREE.Vector3()).length();
+        camera.position.set(0, 180, size * 1.5);
+      },
+      undefined,
+      function (error) {
+        console.error('❌ Error loading model:', error);
+      }
+    );
+
+    // === CONTROLS ===
+    const controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.05;
+    controls.minDistance = 1;
+    controls.maxDistance = 500;
+    controls.maxPolarAngle = Math.PI / 2;
+
+    // === CLICK DETECTION + INFO BOX ===
+    const raycaster = new THREE.Raycaster();
+    const mouse = new THREE.Vector2();
+    const infoBox = document.getElementById('infoBox');
+    let lastSelected = null;
+
+    window.addEventListener('click', (event) => {
+      mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+      mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+
+      raycaster.setFromCamera(mouse, camera);
+      const intersects = raycaster.intersectObjects(scene.children, true);
+
+      if (intersects.length > 0) {
+        const object = intersects[0].object;
+
+        console.log(`🟩 Clicked: ${object.name} (ID: ${object.userData.id})`);
+
+        // Reset previous highlight color
+        if (lastSelected && lastSelected.material && lastSelected.material.color) {
+          lastSelected.material.color.set(0x999999);
+        }
+
+        // Highlight clicked object
+        if (object.material && object.material.color) {
+          object.material.color.set(0x008bc2);
+        }
+
+        // Remember last selected object
+        lastSelected = object;
+
+        // 🧭 Show info box
+        infoBox.style.display = 'block';
+        infoBox.innerHTML = `
+          <strong>Selected Object</strong><br>
+          Name: ${object.name}<br>
+          ID: ${object.userData.id}
+        `;
+      } else {
+        // Hide box when clicking empty space
+        infoBox.style.display = 'none';
+      }
+    });
+
+    // === ANIMATION LOOP ===
+    function animate() {
+      requestAnimationFrame(animate);
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    // === RESIZE HANDLER ===
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+</html>
